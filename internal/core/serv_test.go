@@ -86,49 +86,8 @@ func TestStoreAddListInfoUpdateRemove(t *testing.T) {
 	}
 }
 
-func TestStoreReadsLegacyCacheButWritesToNewPath(t *testing.T) {
-	dir := t.TempDir()
-	legacy := filepath.Join(dir, "old", "cli.cache")
-	current := filepath.Join(dir, ".godis-cli", "servers.json")
-	for _, p := range []string{filepath.Dir(legacy), filepath.Dir(current)} {
-		if err := os.MkdirAll(p, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(legacy, []byte("old-host:127.0.0.1:6379:\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	s := &Store{path: current, fallbacks: []string{legacy}}
-	var out bytes.Buffer
-	if err := s.List(&out); err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if !strings.Contains(out.String(), `"name": "old-host"`) {
-		t.Errorf("legacy colon-format server not read:\n%s", out.String())
-	}
-
-	if err := s.Add("new-host", "10.0.0.1", 6379, ""); err != nil {
-		t.Fatalf("Add: %v", err)
-	}
-	data, err := os.ReadFile(current)
-	if err != nil {
-		t.Errorf("expected new JSON cache file: %v", err)
-	} else if !json.Valid(data) || !strings.Contains(string(data), `"name": "new-host"`) {
-		t.Errorf("unexpected new cache contents:\n%s", data)
-	}
-	fresh := NewStoreAt(current)
-	out.Reset()
-	if err := fresh.List(&out); err != nil {
-		t.Fatalf("List from new path: %v", err)
-	}
-	if !strings.Contains(out.String(), `"name": "new-host"`) || !strings.Contains(out.String(), `"name": "old-host"`) {
-		t.Errorf("migrated servers not persisted:\n%s", out.String())
-	}
-}
-
 func TestStoreOperationsReturnErrors(t *testing.T) {
-	s := NewStoreAt(filepath.Join(t.TempDir(), "missing-dir", "cli.cache"))
+	s := NewStoreAt(filepath.Join(t.TempDir(), "missing-dir", "servers.json"))
 	if err := s.Add("x", "host", 6379, ""); err == nil {
 		t.Error("Add should fail when the cache cannot be written")
 	}

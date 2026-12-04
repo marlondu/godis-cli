@@ -62,7 +62,7 @@ Servers are saved as JSON in `~/.godis-cli/servers.json`, for example:
 ]
 ```
 
-Older `cli.cache` files (in `~/.godis-cli/` or `~/godis-cli/`) are still read, but new writes always go to `servers.json`. Passwords are AES-encrypted with a key compiled into the binary — this only obfuscates them, it is not secure storage.
+Passwords are AES-encrypted with a key compiled into the binary — this only obfuscates them, it is not secure storage.
 
 ## Development
 

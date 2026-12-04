@@ -1,15 +1,12 @@
 package core
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 )
 
 // RedisServer is one saved Redis connection. Auth holds an encrypted password.
@@ -28,10 +25,9 @@ func (rs RedisServer) String() string {
 
 // Store owns the on-disk server list. Load happens lazily on first use.
 type Store struct {
-	path      string
-	fallbacks []string // older cache files, read only when path does not exist
-	servers   []RedisServer
-	loaded    bool
+	path    string
+	servers []RedisServer
+	loaded  bool
 }
 
 // NewStore opens the current user's server list under ~/.godis-cli/.
@@ -44,13 +40,7 @@ func NewStore() (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create %s: %w", dir, err)
 	}
-	return &Store{
-		path: filepath.Join(dir, "servers.json"),
-		fallbacks: []string{
-			filepath.Join(dir, "cli.cache"),               // earlier dot-directory layout
-			filepath.Join(home, "godis-cli", "cli.cache"), // pre-module layout
-		},
-	}, nil
+	return &Store{path: filepath.Join(dir, "servers.json")}, nil
 }
 
 // NewStoreAt opens a store at an explicit path, primarily for tests.
@@ -58,80 +48,22 @@ func NewStoreAt(path string) *Store {
 	return &Store{path: path}
 }
 
-// parseLine decodes "name:host:port:auth". Port and auth are found from the
-// right so IPv6 hosts such as ::1 keep their colons.
-func parseLine(line string) (RedisServer, bool) {
-	authAt := strings.LastIndexByte(line, ':')
-	if authAt < 0 {
-		return RedisServer{}, false
-	}
-	auth := line[authAt+1:]
-	line = line[:authAt]
-
-	portAt := strings.LastIndexByte(line, ':')
-	if portAt < 0 {
-		return RedisServer{}, false
-	}
-	port, err := strconv.Atoi(line[portAt+1:])
-	if err != nil {
-		return RedisServer{}, false
-	}
-	line = line[:portAt]
-
-	nameAt := strings.IndexByte(line, ':')
-	if nameAt < 0 {
-		return RedisServer{}, false
-	}
-	return RedisServer{
-		Name: line[:nameAt], Host: line[nameAt+1:], Port: port, Auth: auth,
-	}, true
-}
-
 func (s *Store) load() error {
 	if s.loaded {
 		return nil
 	}
-	path := s.path
-	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		for _, fallback := range s.fallbacks {
-			f, err = os.Open(fallback)
-			if err == nil {
-				path = fallback
-				break
-			}
-			if !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("open %s: %w", fallback, err)
-			}
-		}
-	}
+	f, err := os.Open(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		s.loaded = true
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("open %s: %w", path, err)
+		return fmt.Errorf("open %s: %w", s.path, err)
 	}
 	defer f.Close()
 
-	if filepath.Ext(path) == ".json" {
-		if err := json.NewDecoder(f).Decode(&s.servers); err != nil {
-			return fmt.Errorf("decode %s: %w", path, err)
-		}
-	} else {
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			if srv, ok := parseLine(line); ok {
-				s.servers = append(s.servers, srv)
-			}
-		}
-		if err := scanner.Err(); err != nil {
-			return fmt.Errorf("read %s: %w", path, err)
-		}
+	if err := json.NewDecoder(f).Decode(&s.servers); err != nil {
+		return fmt.Errorf("decode %s: %w", s.path, err)
 	}
 	if s.servers == nil {
 		s.servers = []RedisServer{}
