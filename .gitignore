@@ -1,3 +1,4 @@
+/godis-cli
 *.exe
-/.idea
-*.cache
+.idea/
+.vscode/
